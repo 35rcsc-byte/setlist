@@ -8,12 +8,121 @@
   <style>
     html, body { margin: 0; background: #000; color: white; }
     img { display: block; width: auto; max-width: 100%; height: auto; margin: 0 auto; }
+  
+    .book { position: fixed; inset: 0; overflow: hidden; touch-action: pinch-zoom; user-select: none; -webkit-user-select: none; }
+    .book.zoomed { touch-action: auto; }
+    .book img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; background: black; pointer-events: none; }
+    .book img[hidden], .fold[hidden] { display: none; }
+    .fold { position: absolute; left: 0; right: 0; z-index: 3; pointer-events: none;
+      background: linear-gradient(to bottom, #797570, #e9e6e0 46%, #faf8f3 86%, #b5afa6);
+      box-shadow: 0 5px 14px #0008; border-radius: 0 0 50% 3% / 0 0 8px 2px; }
   </style>
 </head>
 <body>
+  <main aria-label="공연 사진">
   <img src="./setlist.png" alt="인력사무소 백야낭만주의보 공연 이미지">
   <img src="./ramen.webp" alt="새우와 오징어를 넣은 해물라면" width="1152" height="1536">
   <img src="./cheese.webp" alt="치즈와 크래커" width="1152" height="1536">
   <img src="./concert.webp" alt="스키마스위치 공연 무대" width="1536" height="1152">
+  </main>
+  <script type="module">
+const book = document.querySelector('main');
+const pages = Array.from(book.querySelectorAll('img'));
+const fold = document.createElement('div');
+fold.className = 'fold';
+fold.setAttribute('aria-hidden', 'true');
+book.append(fold);
+let page = 0, drag = null, direction = 0, progress = 0, frame = 0;
+const motion = matchMedia('(prefers-reduced-motion: reduce)');
+function rest() {
+  pages.forEach((sheet, i) => {
+    sheet.hidden = i !== page;
+    sheet.style.clipPath = '';
+    sheet.style.zIndex = '';
+  });
+  fold.hidden = true;
+  direction = 0;
+  progress = 0;
+}
+function draw(step, amount) {
+  if (!pages[page + step]) { rest(); return; }
+  direction = step;
+  progress = Math.max(0, Math.min(1, amount));
+  const top = step > 0 ? page : page - 1;
+  const bottom = top + 1;
+  const flipped = step > 0 ? progress : 1 - progress;
+  pages.forEach((sheet, i) => {
+    sheet.hidden = i !== top && i !== bottom;
+    sheet.style.zIndex = i === top ? '2' : '1';
+    sheet.style.clipPath = '';
+  });
+  const edge = (1 - flipped) * book.clientHeight;
+  const curl = Math.sin(Math.PI * flipped) * Math.min(64, book.clientHeight * .09);
+  pages[top].style.clipPath = 'inset(0 0 ' + (flipped * 100) + '% 0)';
+  fold.hidden = motion.matches || curl < 1;
+  fold.style.top = (edge - curl) + 'px';
+  fold.style.height = curl + 'px';
+}
+function settle(step, finish) {
+  if (!pages[page + step]) return;
+  const start = progress, end = finish ? 1 : 0;
+  const begin = performance.now();
+  const duration = motion.matches ? 0 : 420 * Math.abs(end - start);
+  function tick(now) {
+    const t = duration ? Math.min(1, (now - begin) / duration) : 1;
+    draw(step, start + (end - start) * (1 - (1 - t) ** 3));
+    if (t < 1) { frame = requestAnimationFrame(tick); return; }
+    if (finish) page += step;
+    frame = 0;
+    rest();
+  }
+  frame = requestAnimationFrame(tick);
+}
+function zoomed() { return (window.visualViewport?.scale || 1) > 1.01; }
+function cancel() { drag = null; cancelAnimationFrame(frame); frame = 0; rest(); }
+const pointers = new Set();
+book.addEventListener('pointerdown', e => {
+  pointers.add(e.pointerId);
+  if (pointers.size > 1 || zoomed()) { cancel(); return; }
+  if (frame || e.button !== 0) return;
+  book.setPointerCapture(e.pointerId);
+  drag = { id: e.pointerId, x: e.clientX, y: e.clientY };
+});
+book.addEventListener('pointermove', e => {
+  if (!drag || drag.id !== e.pointerId) return;
+  const dy = drag.y - e.clientY;
+  if (Math.abs(dy) < 5 || Math.abs(dy) < Math.abs(drag.x - e.clientX)) { rest(); return; }
+  draw(Math.sign(dy), Math.abs(dy) / book.clientHeight);
+});
+window.addEventListener('pointerup', e => {
+  pointers.delete(e.pointerId);
+  if (!drag || e.pointerId !== drag.id) return;
+  drag = null;
+  if (direction) settle(direction, progress * book.clientHeight >= Math.min(55, book.clientHeight * .14));
+});
+window.addEventListener('pointercancel', e => {
+  pointers.delete(e.pointerId);
+  if (drag?.id === e.pointerId) cancel();
+});
+window.visualViewport?.addEventListener('resize', () => {
+  book.classList.toggle('zoomed', zoomed());
+  if (zoomed()) cancel();
+});
+window.addEventListener('keydown', e => {
+  const step = {ArrowDown:1, PageDown:1, ArrowUp:-1, PageUp:-1}[e.key];
+  if (!step || zoomed() || frame || drag) return;
+  e.preventDefault();
+  settle(step, true);
+});
+let lastWheel = -Infinity;
+book.addEventListener('wheel', e => {
+  if (e.ctrlKey || zoomed() || Math.abs(e.deltaY) <= Math.abs(e.deltaX)) return;
+  const now = performance.now(), fresh = now - lastWheel > 180;
+  lastWheel = now;
+  if (fresh && !frame && !drag) settle(Math.sign(e.deltaY), true);
+}, {passive:true});
+rest();
+book.classList.add('book');
+  </script>
 </body>
 </html>
