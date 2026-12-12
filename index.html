@@ -14,6 +14,11 @@
     .book .sheet { position: absolute; inset: 0; background: black; pointer-events: none; }
     .book .poster { position: relative; width: min(100vw, 56.25vh); width: min(100vw, 56.25dvh); aspect-ratio: 9 / 16; margin: 0 auto; }
     .book .poster img, .poster canvas { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+    .book .poster img { object-position: center 66%; }
+    .poster canvas + img {
+      -webkit-mask-image: linear-gradient(black var(--fade-start, 100%), transparent var(--fade-end, 100%));
+      mask-image: linear-gradient(black var(--fade-start, 100%), transparent var(--fade-end, 100%));
+    }
     .book .sheet[hidden], .fold[hidden] { display: none; }
     .fold { position: absolute; left: 0; right: 0; z-index: 3; pointer-events: none;
       background: linear-gradient(to bottom, #797570, #e9e6e0 46%, #faf8f3 86%, #b5afa6);
@@ -37,22 +42,30 @@ function extendBackground(image, canvas) {
   if (!ctx || !image.naturalWidth) return;
   const { width, height } = canvas;
   const scale = image.naturalWidth / width;
-  const gap = Math.ceil((height - image.naturalHeight / scale) / 2);
-  if (gap <= 0) return;
+  const spare = height - image.naturalHeight / scale;
+  if (spare <= 0) return;
+  const gap = Math.ceil(spare * .66);
+  const bottom = height - spare * .34;
+  const fadeStart = bottom - .045 * image.naturalHeight / scale;
+  image.style.setProperty('--fade-start', fadeStart / height * 100 + '%');
+  image.style.setProperty('--fade-end', (bottom - 1) / height * 100 + '%');
+
+  // Fade the lower edge into navy without repeating any foreground detail.
+  const night = ctx.createLinearGradient(0, fadeStart, 0, height);
+  night.addColorStop(0, '#1b2844');
+  night.addColorStop(1, '#060e20');
+  ctx.fillStyle = night;
+  ctx.fillRect(0, 0, width, height);
   for (let y = 0; y < gap + 2; y++) {
     const distance = Math.max(0, gap - 1 - y);
     const offset = Math.floor(0.035 * image.naturalHeight * (distance / gap) ** 2);
     ctx.drawImage(image, 0, offset, image.naturalWidth, 1, 0, y, width, 1);
-    ctx.drawImage(image, 0, image.naturalHeight - 1 - offset, image.naturalWidth, 1,
-      0, height - y - 1, width, 1);
   }
-  for (const edge of [0, height]) {
-    const shade = ctx.createLinearGradient(0, edge, 0, edge === 0 ? gap : height - gap);
-    shade.addColorStop(0, 'rgba(3, 9, 24, .68)');
-    shade.addColorStop(1, 'rgba(3, 9, 24, 0)');
-    ctx.fillStyle = shade;
-    ctx.fillRect(0, edge === 0 ? 0 : height - gap, width, gap);
-  }
+  const shade = ctx.createLinearGradient(0, 0, 0, gap);
+  shade.addColorStop(0, 'rgba(3, 9, 24, .68)');
+  shade.addColorStop(1, 'rgba(3, 9, 24, 0)');
+  ctx.fillStyle = shade;
+  ctx.fillRect(0, 0, width, gap);
   for (let i = 1; i <= 36; i++) {
     const x = width * (.38 + .62 * ((i * .618034) % 1));
     const y = gap * ((i * i * .414214) % 1);
