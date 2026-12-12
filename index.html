@@ -23,6 +23,42 @@
     .fold { position: absolute; left: 0; right: 0; z-index: 3; pointer-events: none;
       background: linear-gradient(to bottom, #797570, #e9e6e0 46%, #faf8f3 86%, #b5afa6);
       box-shadow: 0 5px 14px #0008; border-radius: 0 0 50% 3% / 0 0 8px 2px; }
+    .next-page {
+      position: fixed;
+      z-index: 4;
+      left: 50%;
+      bottom: calc(10px + env(safe-area-inset-bottom, 0px));
+      transform: translateX(-50%);
+      width: 54px;
+      height: 48px;
+      padding: 0;
+      border: 0;
+      background: transparent;
+      color: #fff7eb;
+      cursor: pointer;
+      touch-action: manipulation;
+    }
+    .next-page::before, .next-page::after {
+      content: "";
+      position: absolute;
+      left: 17px;
+      top: 16px;
+      width: 18px;
+      height: 18px;
+      border-top: 2px solid;
+      border-left: 2px solid;
+      transform: rotate(45deg);
+      filter: drop-shadow(0 1px 3px #000);
+    }
+    .next-page::after { top: 25px; opacity: .5; }
+    .zoomed .next-page { display: none; }
+    @media (prefers-reduced-motion: no-preference) {
+      .next-page { animation: lift 2.2s ease-in-out infinite; }
+      @keyframes lift {
+        0%, 100% { opacity: .72; }
+        50% { transform: translate(-50%, -6px); opacity: 1; }
+      }
+    }
   </style>
 </head>
 <body>
@@ -33,6 +69,7 @@
     <img src="./jiminsaurus.webp" alt="지민사우르스 셋리스트">
     <img src="./ayjb.webp" alt="AYJB 셋리스트">
     <img src="./sujinnova.png" alt="수진노바 셋리스트">
+    <button class="next-page" type="button" aria-label="다음 페이지" hidden></button>
   </main>
   <script type="module">
 const book = document.querySelector('main');
@@ -95,6 +132,10 @@ const pages = Array.from(book.querySelectorAll('img'), (image, index) => {
   poster.append(image);
   return sheet;
 });
+const nextPage = book.querySelector('.next-page');
+nextPage.addEventListener('click', () => {
+  if (!frame && !drag && !zoomed()) settle(1, true);
+});
 const fold = document.createElement('div');
 fold.className = 'fold';
 fold.setAttribute('aria-hidden', 'true');
@@ -107,12 +148,14 @@ function rest() {
     sheet.style.clipPath = '';
     sheet.style.zIndex = '';
   });
+  nextPage.hidden = page === pages.length - 1;
   fold.hidden = true;
   direction = 0;
   progress = 0;
 }
 function draw(step, amount) {
   if (!pages[page + step]) { rest(); return; }
+  nextPage.hidden = true;
   direction = step;
   progress = Math.max(0, Math.min(1, amount));
   const top = step > 0 ? page : page - 1;
@@ -152,13 +195,14 @@ book.addEventListener('pointerdown', e => {
   pointers.add(e.pointerId);
   if (pointers.size > 1 || zoomed()) { cancel(); return; }
   if (frame || e.button !== 0) return;
-  book.setPointerCapture(e.pointerId);
+  if (e.target !== nextPage) book.setPointerCapture(e.pointerId);
   drag = { id: e.pointerId, x: e.clientX, y: e.clientY };
 });
 book.addEventListener('pointermove', e => {
   if (!drag || drag.id !== e.pointerId) return;
   const dy = drag.y - e.clientY;
   if (Math.abs(dy) < 5 || Math.abs(dy) < Math.abs(drag.x - e.clientX)) { rest(); return; }
+  book.setPointerCapture(e.pointerId);
   draw(Math.sign(dy), Math.abs(dy) / book.clientHeight);
 });
 window.addEventListener('pointerup', e => {
